@@ -397,8 +397,11 @@ export default function App() {
                 className="group relative flex flex-col items-center gap-6"
               >
                 <div 
-                  className="w-full aspect-[4/3] bg-zinc-400 rounded-[3rem] shadow-sm border-2 border-zinc-500/20 flex items-center justify-center text-5xl font-black transition-all group-hover:shadow-2xl group-hover:shadow-zinc-300 group-hover:-translate-y-2 group-active:scale-95 group-active:translate-y-0"
-                  style={{ color: option.color }}
+                  className="w-full aspect-[4/3] bg-white rounded-[3rem] shadow-sm border border-zinc-100 flex items-center justify-center text-6xl font-bold transition-all group-hover:shadow-2xl group-hover:shadow-zinc-200 group-hover:-translate-y-2 group-active:scale-95 group-active:translate-y-0"
+                  style={{ 
+                    color: option.color,
+                    textShadow: '-1.2px -1.2px 0 #000, 1.2px -1.2px 0 #000, -1.2px 1.2px 0 #000, 1.2px 1.2px 0 #000, 0 4px 6px rgba(0,0,0,0.1)'
+                  }}
                 >
                   {option.text}
                 </div>
@@ -431,13 +434,55 @@ export default function App() {
     ];
 
     const results = categories.map(cat => {
-      const filtered = trials.filter(t => t.language === cat.lang && t.type === cat.type);
-      const count = filtered.length;
-      const correct = filtered.filter(t => t.isCorrect).length;
+      const allTrials = trials.filter(t => t.language === cat.lang && t.type === cat.type);
+      const correctTrials = allTrials.filter(t => t.isCorrect);
       
-      const totalTime = filtered.reduce((acc, t) => acc + (t.endTime! - t.startTime), 0);
-      const avgTime = count > 0 ? (totalTime / count / 1000).toFixed(3) : '-';
+      // Get RTs in ms
+      let rts = correctTrials.map(t => t.endTime! - t.startTime);
+      
+      // 1. Fixed Cutoffs: Remove anticipatory (<200ms) and inattentive (>3000ms) responses
+      // Research suggests these are unlikely to be valid cognitive processing times
+      rts = rts.filter(rt => rt >= 200 && rt <= 3000);
+
+      // 2. Statistical Outlier Removal using Median Absolute Deviation (MAD)
+      // Reference: Leys et al. (2013). More robust than SD for small samples.
+      if (rts.length >= 3) {
+        const sortedRts = [...rts].sort((a, b) => a - b);
+        const mid = Math.floor(sortedRts.length / 2);
+        const median = sortedRts.length % 2 !== 0 
+          ? sortedRts[mid] 
+          : (sortedRts[mid - 1] + sortedRts[mid]) / 2;
+        
+        const absoluteDeviations = rts.map(rt => Math.abs(rt - median));
+        const sortedDeviations = [...absoluteDeviations].sort((a, b) => a - b);
+        const madMid = Math.floor(sortedDeviations.length / 2);
+        const mad = sortedDeviations.length % 2 !== 0 
+          ? sortedDeviations[madMid] 
+          : (sortedDeviations[madMid - 1] + sortedDeviations[madMid]) / 2;
+        
+        // Threshold of 3 * MAD is a standard conservative choice
+        const threshold = 3;
+        // Only filter if MAD > 0 (to avoid division by zero or filtering everything)
+        if (mad > 0) {
+          rts = rts.filter(rt => Math.abs(rt - median) / mad <= threshold);
+        }
+      }
+
+      const count = allTrials.length;
+      const correct = correctTrials.length;
       const accuracy = count > 0 ? ((correct / count) * 100).toFixed(0) : '-';
+      
+      let avgTime = '-';
+      if (rts.length > 0) {
+        // Use Median for the final average as it's more representative of the central tendency in RT data
+        const sortedFinal = [...rts].sort((a, b) => a - b);
+        const finalMid = Math.floor(sortedFinal.length / 2);
+        const finalMedian = sortedFinal.length % 2 !== 0 
+          ? sortedFinal[finalMid] 
+          : (sortedFinal[finalMid - 1] + sortedFinal[finalMid]) / 2;
+        
+        avgTime = (finalMedian / 1000).toFixed(3);
+      }
 
       return { ...cat, count, correct, avgTime, accuracy };
     });
@@ -567,6 +612,29 @@ export default function App() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          <div className="p-8 bg-zinc-50/50 border-t border-zinc-100">
+            <a 
+              href={t('results.stroopUrl')} 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="group block p-6 bg-white rounded-2xl border border-zinc-200 hover:border-zinc-900 transition-all hover:shadow-lg hover:shadow-zinc-200/50"
+            >
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-zinc-900 text-white flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                  <Share2 size={20} />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-zinc-900 leading-tight">
+                    {t('results.stroopCTA')}
+                  </p>
+                  <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-black mt-1">
+                    Wikipedia
+                  </p>
+                </div>
+              </div>
+            </a>
           </div>
 
           <div className="p-12 bg-zinc-900 flex flex-col sm:flex-row gap-8 items-center justify-between">

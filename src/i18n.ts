@@ -42,7 +42,9 @@ const resources = {
         copyAlert: "Link copied! Go share it! 🚀",
         shareText: "Just took the Fluency Test! 🧠 Results - Japanese: {{jpStatus}}, English: {{enStatus}}. Can you beat my speed?",
         myResults: "My Fluency Results",
-        someoneResults: "Someone's Fluency Results"
+        someoneResults: "Someone's Fluency Results",
+        stroopCTA: "Want to know how this works? Read about the Stroop Effect on Wikipedia.",
+        stroopUrl: "https://en.wikipedia.org/wiki/Stroop_effect"
       },
       meta: {
         title: "Fluent? | The Stroop Challenge",
@@ -89,7 +91,9 @@ const resources = {
         copyAlert: "リンクをコピーしました！シェアしましょう！🚀",
         shareText: "多言語脳テストを受けました！🧠 結果 - 日本語: {{jpStatus}}、英語: {{enStatus}}。私のスピードを超えられるかな？",
         myResults: "私の多言語脳テスト結果",
-        someoneResults: "誰かの多言語脳テスト結果"
+        someoneResults: "誰かの多言語脳テスト結果",
+        stroopCTA: "このテストの仕組みを知りたいですか？ Wikipediaでストループ効果について読む。",
+        stroopUrl: "https://ja.wikipedia.org/wiki/%E3%82%B9%E3%83%88%E3%83%AB%E3%83%BC%E3%83%97%E5%8A%B9%E6%9E%9C"
       },
       meta: {
         title: "Fluent? | ストループ・チャレンジ",
