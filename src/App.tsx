@@ -5,7 +5,17 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Timer, CheckCircle2, XCircle, Share2, RefreshCcw, Github, Twitter, Linkedin } from 'lucide-react';
+import { Timer, CheckCircle2, XCircle, Share2, RefreshCcw } from 'lucide-react';
+import {
+  TwitterShareButton,
+  LinkedinShareButton,
+  WhatsappShareButton,
+  FacebookShareButton,
+  TwitterIcon,
+  LinkedinIcon,
+  WhatsappIcon,
+  FacebookIcon
+} from 'react-share';
 
 // --- Constants & Types ---
 
@@ -54,6 +64,67 @@ interface Results {
   trials: Trial[];
 }
 
+// --- Utils ---
+
+async function encodeResults(trials: Trial[]): Promise<string> {
+  const minimalData = trials.map(t => ({
+    l: t.language === Language.ENGLISH ? 0 : 1,
+    t: t.type === TrialType.MATCH ? 0 : t.type === TrialType.MISMATCH ? 1 : 2,
+    d: Math.round((t.endTime || 0) - t.startTime),
+    c: t.isCorrect ? 1 : 0
+  }));
+  
+  const json = JSON.stringify(minimalData);
+  const encoder = new TextEncoder();
+  const data = encoder.encode(json);
+  
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(data);
+      controller.close();
+    }
+  });
+  
+  const compressedStream = stream.pipeThrough(new CompressionStream('gzip'));
+  const response = new Response(compressedStream);
+  const buffer = await response.arrayBuffer();
+  
+  const binary = String.fromCharCode(...new Uint8Array(buffer));
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function decodeResults(encoded: string): Promise<Trial[]> {
+  let base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+  while (base64.length % 4) base64 += '=';
+  
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    }
+  });
+  
+  const decompressedStream = stream.pipeThrough(new DecompressionStream('gzip'));
+  const response = new Response(decompressedStream);
+  const text = await response.text();
+  
+  const data = JSON.parse(text);
+  return data.map((d: any) => ({
+    language: d.l === 0 ? Language.ENGLISH : Language.JAPANESE,
+    type: d.t === 0 ? TrialType.MATCH : d.t === 1 ? TrialType.MISMATCH : TrialType.UNRELATED,
+    startTime: 0,
+    endTime: d.d,
+    isCorrect: d.c === 1,
+    targetColor: COLORS[0],
+    options: [],
+    correctIndex: 0
+  }));
+}
+
 // --- Components ---
 
 export default function App() {
@@ -61,18 +132,62 @@ export default function App() {
   const [currentTrialIndex, setCurrentTrialIndex] = useState(0);
   const [trials, setTrials] = useState<Trial[]>([]);
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [isSharedView, setIsSharedView] = useState(false);
+  const [shareUrl, setShareUrl] = useState('');
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
 
-  // Generate 18 trials randomly
+  // Check for shared results in URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get('r');
+    if (encoded) {
+      decodeResults(encoded).then(decodedTrials => {
+        setTrials(decodedTrials);
+        setIsSharedView(true);
+        setStep('results');
+      }).catch(err => {
+        console.error('Failed to decode shared results', err);
+      });
+    }
+  }, []);
+
+  // Generate share URL when results are available
+  useEffect(() => {
+    if (step === 'results' && trials.length > 0 && !isSharedView) {
+      encodeResults(trials).then(encoded => {
+        const url = new URL(window.location.href);
+        url.searchParams.set('r', encoded);
+        setShareUrl(url.toString());
+      });
+    }
+  }, [step, trials, isSharedView]);
+
+  // Generate 18 trials: exactly 3 of each combination (Language x Type)
   const generateTrials = useCallback(() => {
     const newTrials: Trial[] = [];
     const types = [TrialType.MATCH, TrialType.MISMATCH, TrialType.UNRELATED];
     const langs = [Language.ENGLISH, Language.JAPANESE];
 
-    for (let i = 0; i < 18; i++) {
-      const language = langs[Math.floor(Math.random() * langs.length)];
-      const type = types[Math.floor(Math.random() * types.length)];
+    // Create a balanced list of combinations
+    const combinations: { lang: Language; type: TrialType }[] = [];
+    langs.forEach(lang => {
+      types.forEach(type => {
+        for (let i = 0; i < 3; i++) {
+          combinations.push({ lang, type });
+        }
+      });
+    });
+
+    // Shuffle the combinations
+    for (let i = combinations.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [combinations[i], combinations[j]] = [combinations[j], combinations[i]];
+    }
+
+    for (const combo of combinations) {
+      const language = combo.lang;
+      const type = combo.type;
       
       let targetColor: ColorInfo;
       let options: { text: string; color: string }[] = [];
@@ -204,7 +319,7 @@ export default function App() {
         </div>
         <h1 className="text-5xl font-bold tracking-tight mb-6 text-zinc-900">Fluent?</h1>
         <p className="text-zinc-500 leading-relaxed mb-12 text-xl font-medium">
-          This is a reaction-time test. On each page, press the number corresponding to the correct answer, either 1 or 2.
+          Quick! Pick the right color as fast as you can. It's harder than it looks! ⚡️
         </p>
         <div className="flex flex-col items-center gap-6">
           <button 
@@ -215,7 +330,7 @@ export default function App() {
           </button>
           <div className="flex items-center gap-2 text-zinc-400 font-mono text-xs uppercase tracking-[0.2em]">
             <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            System Ready
+            Ready when you are
           </div>
         </div>
       </motion.div>
@@ -248,7 +363,7 @@ export default function App() {
           className="text-center max-w-4xl w-full"
         >
           <h2 className="text-3xl font-bold text-zinc-400 mb-16 tracking-tight">
-            Press the number for the word coloured{' '}
+            Pick the color of the word:{' '}
             <span className="text-zinc-900 underline decoration-zinc-200 underline-offset-8">
               {trial.targetColor.name}
             </span>
@@ -278,7 +393,7 @@ export default function App() {
 
         <div className="absolute bottom-16 flex items-center gap-4 text-zinc-300 text-[10px] uppercase tracking-[0.4em] font-black">
           <div className="h-px w-12 bg-zinc-200" />
-          Stroop Interference Test
+          The Stroop Challenge
           <div className="h-px w-12 bg-zinc-200" />
         </div>
       </div>
@@ -320,8 +435,13 @@ export default function App() {
     const isFluentEN = enMismatch && enMatch && enMismatch.avgTime !== '-' && enMatch.avgTime !== '-' && 
                      parseFloat(enMismatch.avgTime) > parseFloat(enMatch.avgTime) * 1.15;
 
-    const shareText = `I just took the Fluency Test! Results - Japanese: ${isFluentJP ? 'Fluent' : 'Non-fluent'}, English: ${isFluentEN ? 'Fluent' : 'Non-fluent'}. Check yours: ${window.location.href}`;
-    const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
+    const shareTitle = `Just took the Fluency Test! 🧠 Results - Japanese: ${isFluentJP ? 'Fluent' : 'Non-fluent'}, English: ${isFluentEN ? 'Fluent' : 'Non-fluent'}. Can you beat my speed?`;
+    const finalShareUrl = shareUrl || window.location.href;
+
+    const copyToClipboard = () => {
+      navigator.clipboard.writeText(finalShareUrl);
+      alert('Link copied! Go share it! 🚀');
+    };
 
     return (
       <div className="min-h-screen py-24 px-6 max-w-5xl mx-auto bg-zinc-50">
@@ -332,15 +452,19 @@ export default function App() {
         >
           <div className="p-12 border-b border-zinc-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
             <div>
-              <h1 className="text-4xl font-black tracking-tight text-zinc-900 mb-2">Performance Report</h1>
-              <p className="text-zinc-500 font-medium">Detailed breakdown of cognitive interference patterns</p>
+              <h1 className="text-4xl font-black tracking-tight text-zinc-900 mb-2">
+                {isSharedView ? "Someone's Results" : 'The Verdict'}
+              </h1>
+              <p className="text-zinc-500 font-medium">
+                {isSharedView ? 'Check out how they handled the challenge!' : "Let's see how fast your brain is! 🧠"}
+              </p>
             </div>
             <div className="flex flex-col gap-4">
               <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
                 <div className="text-right">
-                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">Japanese Fluency</div>
+                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">Japanese</div>
                   <div className={`text-xl font-black ${isFluentJP ? 'text-emerald-600' : 'text-zinc-400'}`}>
-                    {isFluentJP ? 'FLUENT' : 'NON-FLUENT'}
+                    {isFluentJP ? 'FLUENT' : 'LEARNER'}
                   </div>
                 </div>
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isFluentJP ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
@@ -350,9 +474,9 @@ export default function App() {
 
               <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
                 <div className="text-right">
-                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">English Fluency</div>
+                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">English</div>
                   <div className={`text-xl font-black ${isFluentEN ? 'text-emerald-600' : 'text-zinc-400'}`}>
-                    {isFluentEN ? 'FLUENT' : 'NON-FLUENT'}
+                    {isFluentEN ? 'FLUENT' : 'LEARNER'}
                   </div>
                 </div>
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isFluentEN ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
@@ -369,7 +493,7 @@ export default function App() {
                   <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Language</th>
                   <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Condition</th>
                   <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Accuracy</th>
-                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Avg. Reaction</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Speed</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-50">
@@ -410,21 +534,51 @@ export default function App() {
 
           <div className="p-12 bg-zinc-900 flex flex-col sm:flex-row gap-8 items-center justify-between">
             <button 
-              onClick={() => setStep('intro')}
+              onClick={() => {
+                setStep('intro');
+                setIsSharedView(false);
+                window.history.pushState({}, '', window.location.pathname);
+              }}
               className="flex items-center gap-3 px-8 py-4 bg-white text-zinc-900 rounded-2xl text-sm font-black uppercase tracking-widest hover:bg-zinc-100 transition-all active:scale-95 shadow-xl shadow-white/5"
             >
               <RefreshCcw size={18} />
-              Restart Test
+              {isSharedView ? 'Take the Test Yourself' : 'Restart Test'}
             </button>
             
-            <div className="flex items-center gap-6">
-              <span className="text-[10px] text-zinc-500 uppercase tracking-[0.3em] font-black">Share Result</span>
-              <div className="flex gap-3">
-                <a href={twitterUrl} target="_blank" rel="noopener noreferrer" className="w-12 h-12 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1"><Twitter size={20} /></a>
-                <a href="#" className="w-12 h-12 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1"><Linkedin size={20} /></a>
-                <a href="#" className="w-12 h-12 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1"><Share2 size={20} /></a>
+            {!isSharedView && (
+              <div className="flex items-center gap-6">
+                <span className="text-[10px] text-zinc-500 uppercase tracking-[0.3em] font-black">Flex your results</span>
+                <div className="flex gap-2">
+                  <TwitterShareButton url={finalShareUrl} title={shareTitle}>
+                    <div className="w-10 h-10 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1">
+                      <TwitterIcon size={20} round={false} bgStyle={{fill: 'transparent'}} iconFillColor="white" />
+                    </div>
+                  </TwitterShareButton>
+                  
+                  <LinkedinShareButton url={finalShareUrl} title={shareTitle}>
+                    <div className="w-10 h-10 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1">
+                      <LinkedinIcon size={20} round={false} bgStyle={{fill: 'transparent'}} iconFillColor="white" />
+                    </div>
+                  </LinkedinShareButton>
+
+                  <FacebookShareButton url={finalShareUrl} quote={shareTitle}>
+                    <div className="w-10 h-10 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1">
+                      <FacebookIcon size={20} round={false} bgStyle={{fill: 'transparent'}} iconFillColor="white" />
+                    </div>
+                  </FacebookShareButton>
+
+                  <WhatsappShareButton url={finalShareUrl} title={shareTitle}>
+                    <div className="w-10 h-10 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1">
+                      <WhatsappIcon size={20} round={false} bgStyle={{fill: 'transparent'}} iconFillColor="white" />
+                    </div>
+                  </WhatsappShareButton>
+
+                  <button onClick={copyToClipboard} className="w-10 h-10 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1">
+                    <Share2 size={18} />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </motion.div>
       </div>
