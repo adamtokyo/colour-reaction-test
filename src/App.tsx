@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Helmet } from 'react-helmet-async';
 import { Timer, CheckCircle2, XCircle, Share2, RefreshCcw } from 'lucide-react';
 import {
   TwitterShareButton,
@@ -443,8 +444,17 @@ export default function App() {
       alert('Link copied! Go share it! 🚀');
     };
 
+    const pageTitle = isSharedView ? "Someone's Fluency Results" : "My Fluency Results";
+    const pageDesc = `Results - Japanese: ${isFluentJP ? 'Fluent' : 'Learner'}, English: ${isFluentEN ? 'Fluent' : 'Learner'}. Can you beat this speed?`;
+
     return (
       <div className="min-h-screen py-24 px-6 max-w-5xl mx-auto bg-zinc-50">
+        <Helmet>
+          <title>{pageTitle} | Fluent?</title>
+          <meta name="description" content={pageDesc} />
+          <meta property="og:title" content={pageTitle} />
+          <meta property="og:description" content={pageDesc} />
+        </Helmet>
         <motion.div 
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -587,6 +597,16 @@ export default function App() {
 
   return (
     <div className="selection:bg-zinc-900 selection:text-white">
+      <Helmet>
+        <title>Fluent? | The Stroop Challenge</title>
+        <meta name="description" content="Test your brain's reaction time with the Stroop effect challenge! Are you truly fluent?" />
+        <meta property="og:title" content="Fluent? | The Stroop Challenge" />
+        <meta property="og:description" content="Test your brain's reaction time with the Stroop effect challenge! Are you truly fluent?" />
+        <meta property="og:type" content="website" />
+        <meta property="og:image" content="https://picsum.photos/seed/stroop/1200/630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content="https://picsum.photos/seed/stroop/1200/630" />
+      </Helmet>
       <AnimatePresence mode="wait">
         {step === 'intro' && renderIntro()}
         {step === 'test' && renderTest()}
