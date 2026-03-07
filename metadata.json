@@ -1,0 +1,5 @@
+{
+  "name": "Fluent - Japanese Reading Fluency Test",
+  "description": "A reaction-time test using the Stroop effect to determine Japanese reading fluency.",
+  "requestFramePermissions": []
+}

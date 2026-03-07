@@ -1,0 +1,422 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Timer, CheckCircle2, XCircle, Share2, RefreshCcw, Github, Twitter, Linkedin } from 'lucide-react';
+
+// --- Constants & Types ---
+
+enum Language {
+  ENGLISH = 'English',
+  JAPANESE = 'Japanese'
+}
+
+enum TrialType {
+  MATCH = 'Match',
+  MISMATCH = 'Mismatch',
+  UNRELATED = 'Unrelated'
+}
+
+interface ColorInfo {
+  name: string;
+  jpName: string;
+  hex: string;
+}
+
+const COLORS: ColorInfo[] = [
+  { name: 'Red', jpName: '赤', hex: '#ef4444' },
+  { name: 'Blue', jpName: '青', hex: '#3b82f6' },
+  { name: 'Green', jpName: '緑', hex: '#22c55e' },
+  { name: 'Yellow', jpName: '黄', hex: '#eab308' },
+  { name: 'Black', jpName: '黒', hex: '#18181b' },
+  { name: 'White', jpName: '白', hex: '#ffffff' },
+];
+
+const UNRELATED_EN = ['Their', 'About', 'Which', 'People', 'Words', 'After', 'First', 'Under', 'Great', 'Small'];
+const UNRELATED_JP = ['彼ら', '約', 'どちら', '人々', '言葉', '後で', '最初', '下', '素晴らしい', '小さい'];
+
+interface Trial {
+  language: Language;
+  type: TrialType;
+  targetColor: ColorInfo;
+  options: { text: string; color: string }[];
+  correctIndex: number;
+  startTime: number;
+  endTime?: number;
+  userChoice?: number;
+  isCorrect?: boolean;
+}
+
+interface Results {
+  trials: Trial[];
+}
+
+// --- Components ---
+
+export default function App() {
+  const [step, setStep] = useState<'intro' | 'test' | 'results'>('intro');
+  const [currentTrialIndex, setCurrentTrialIndex] = useState(0);
+  const [trials, setTrials] = useState<Trial[]>([]);
+  const [elapsedTime, setElapsedTime] = useState(0);
+  const timerRef = useRef<number | null>(null);
+  const startTimeRef = useRef<number>(0);
+
+  // Generate 18 trials randomly
+  const generateTrials = useCallback(() => {
+    const newTrials: Trial[] = [];
+    const types = [TrialType.MATCH, TrialType.MISMATCH, TrialType.UNRELATED];
+    const langs = [Language.ENGLISH, Language.JAPANESE];
+
+    for (let i = 0; i < 18; i++) {
+      const language = langs[Math.floor(Math.random() * langs.length)];
+      const type = types[Math.floor(Math.random() * types.length)];
+      
+      let targetColor: ColorInfo;
+      let options: { text: string; color: string }[] = [];
+      let correctIndex: number;
+
+      const c1 = COLORS[Math.floor(Math.random() * COLORS.length)];
+      const c2 = COLORS.find(c => c.name !== c1.name)!;
+
+      if (type === TrialType.MATCH) {
+        targetColor = c1;
+        const o1 = { text: language === Language.ENGLISH ? c1.name : c1.jpName, color: c1.hex };
+        const o2 = { text: language === Language.ENGLISH ? c2.name : c2.jpName, color: c2.hex };
+        options = Math.random() > 0.5 ? [o1, o2] : [o2, o1];
+        correctIndex = options.findIndex(o => o.text === (language === Language.ENGLISH ? c1.name : c1.jpName));
+      } else if (type === TrialType.MISMATCH) {
+        // Mismatch: word c1 is colored c2, word c2 is colored c1
+        targetColor = c2; // "Press the word colored c2"
+        const o1 = { text: language === Language.ENGLISH ? c1.name : c1.jpName, color: c2.hex };
+        const o2 = { text: language === Language.ENGLISH ? c2.name : c2.jpName, color: c1.hex };
+        options = Math.random() > 0.5 ? [o1, o2] : [o2, o1];
+        correctIndex = options.findIndex(o => o.color === targetColor.hex);
+      } else {
+        // Unrelated
+        const wordList = language === Language.ENGLISH ? UNRELATED_EN : UNRELATED_JP;
+        const w1 = wordList[Math.floor(Math.random() * wordList.length)];
+        const w2 = wordList.filter(w => w !== w1)[Math.floor(Math.random() * (wordList.length - 1))];
+        targetColor = c1;
+        const o1 = { text: w1, color: c1.hex };
+        const o2 = { text: w2, color: c2.hex };
+        options = Math.random() > 0.5 ? [o1, o2] : [o2, o1];
+        correctIndex = options.findIndex(o => o.color === targetColor.hex);
+      }
+
+      newTrials.push({
+        language,
+        type,
+        targetColor,
+        options,
+        correctIndex,
+        startTime: 0,
+      });
+    }
+    return newTrials;
+  }, []);
+
+  const startTest = () => {
+    const generated = generateTrials();
+    const now = performance.now();
+    // Initialize the first trial's start time
+    generated[0].startTime = now;
+    setTrials(generated);
+    setCurrentTrialIndex(0);
+    setStep('test');
+    startTimeRef.current = now;
+  };
+
+  const handleAnswer = useCallback((choiceIndex: number) => {
+    if (step !== 'test') return;
+
+    const endTime = performance.now();
+    const currentTrial = trials[currentTrialIndex];
+    const isCorrect = choiceIndex === currentTrial.correctIndex;
+
+    const updatedTrials = [...trials];
+    updatedTrials[currentTrialIndex] = {
+      ...currentTrial,
+      endTime,
+      userChoice: choiceIndex,
+      isCorrect,
+    };
+
+    if (currentTrialIndex < 17) {
+      const nextIndex = currentTrialIndex + 1;
+      const nextStartTime = performance.now();
+      updatedTrials[nextIndex].startTime = nextStartTime;
+      setTrials(updatedTrials);
+      setCurrentTrialIndex(nextIndex);
+      startTimeRef.current = nextStartTime;
+    } else {
+      setTrials(updatedTrials);
+      setStep('results');
+    }
+  }, [step, currentTrialIndex, trials]);
+
+  // Timer logic
+  useEffect(() => {
+    if (step === 'test') {
+      const updateTimer = () => {
+        setElapsedTime((performance.now() - startTimeRef.current) / 1000);
+        timerRef.current = requestAnimationFrame(updateTimer);
+      };
+      timerRef.current = requestAnimationFrame(updateTimer);
+    } else {
+      if (timerRef.current) cancelAnimationFrame(timerRef.current);
+    }
+    return () => {
+      if (timerRef.current) cancelAnimationFrame(timerRef.current);
+    };
+  }, [step, currentTrialIndex]);
+
+  // Keyboard listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (step === 'intro' && e.key === '1') {
+        startTest();
+      } else if (step === 'test') {
+        if (e.key === '1') handleAnswer(0);
+        if (e.key === '2') handleAnswer(1);
+      } else if (step === 'results' && (e.key === 'r' || e.key === '1')) {
+        setStep('intro');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [step, handleAnswer]);
+
+  // --- Render Helpers ---
+
+  const renderIntro = () => (
+    <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center max-w-2xl mx-auto">
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="bg-white p-12 rounded-[2.5rem] shadow-xl shadow-zinc-200/50 border border-zinc-200"
+      >
+        <div className="w-20 h-20 bg-zinc-900 rounded-3xl flex items-center justify-center mx-auto mb-10 shadow-lg shadow-zinc-900/20">
+          <Timer className="text-white w-10 h-10" />
+        </div>
+        <h1 className="text-5xl font-bold tracking-tight mb-6 text-zinc-900">Fluent?</h1>
+        <p className="text-zinc-500 leading-relaxed mb-12 text-xl font-medium">
+          This is a reaction-time test. On each page, press the number corresponding to the correct answer, either 1 or 2.
+        </p>
+        <div className="flex flex-col items-center gap-6">
+          <button 
+            onClick={startTest}
+            className="px-10 py-5 bg-zinc-900 text-white rounded-2xl font-bold text-lg hover:bg-zinc-800 transition-all active:scale-95 flex items-center gap-4 group shadow-xl shadow-zinc-900/10"
+          >
+            Press <span className="bg-white/20 px-3 py-1 rounded-lg text-sm font-mono">1</span> to start
+          </button>
+          <div className="flex items-center gap-2 text-zinc-400 font-mono text-xs uppercase tracking-[0.2em]">
+            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            System Ready
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+
+  const renderTest = () => {
+    const trial = trials[currentTrialIndex];
+    if (!trial) return null;
+
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 relative bg-zinc-50">
+        {/* Header Stats */}
+        <div className="absolute top-12 right-12 flex items-center gap-10 font-mono text-sm">
+          <div className="flex flex-col items-end gap-1">
+            <span className="text-zinc-400 text-[10px] tracking-widest uppercase font-bold">Progress</span>
+            <span className="text-zinc-900 font-black text-xl">{currentTrialIndex + 1}<span className="text-zinc-300">/18</span></span>
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <span className="text-zinc-400 text-[10px] tracking-widest uppercase font-bold">Live Timer</span>
+            <span className="text-zinc-900 font-black text-xl w-24 text-right">{elapsedTime.toFixed(2)}s</span>
+          </div>
+        </div>
+
+        <motion.div 
+          key={currentTrialIndex}
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+          className="text-center max-w-4xl w-full"
+        >
+          <h2 className="text-3xl font-bold text-zinc-400 mb-16 tracking-tight">
+            Press the number for the word coloured{' '}
+            <span className="text-zinc-900 underline decoration-zinc-200 underline-offset-8">
+              {trial.targetColor.name}
+            </span>
+          </h2>
+
+          <div className="grid grid-cols-2 gap-12 max-w-3xl mx-auto">
+            {trial.options.map((option, idx) => (
+              <button
+                key={idx}
+                onClick={() => handleAnswer(idx)}
+                className="group relative flex flex-col items-center gap-6"
+              >
+                <div 
+                  className="w-full aspect-[4/3] bg-zinc-400 rounded-[3rem] shadow-sm border-2 border-zinc-500/20 flex items-center justify-center text-5xl font-black transition-all group-hover:shadow-2xl group-hover:shadow-zinc-300 group-hover:-translate-y-2 group-active:scale-95 group-active:translate-y-0"
+                  style={{ color: option.color }}
+                >
+                  {option.text}
+                </div>
+                <div className="flex items-center gap-3 text-zinc-400 font-mono text-sm font-bold tracking-widest">
+                  <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-xl shadow-lg shadow-zinc-900/20">{idx + 1}</span>
+                  SELECT
+                </div>
+              </button>
+            ))}
+          </div>
+        </motion.div>
+
+        <div className="absolute bottom-16 flex items-center gap-4 text-zinc-300 text-[10px] uppercase tracking-[0.4em] font-black">
+          <div className="h-px w-12 bg-zinc-200" />
+          Stroop Interference Test
+          <div className="h-px w-12 bg-zinc-200" />
+        </div>
+      </div>
+    );
+  };
+
+  const renderResults = () => {
+    const categories = [
+      { lang: Language.ENGLISH, type: TrialType.MATCH },
+      { lang: Language.ENGLISH, type: TrialType.MISMATCH },
+      { lang: Language.ENGLISH, type: TrialType.UNRELATED },
+      { lang: Language.JAPANESE, type: TrialType.MATCH },
+      { lang: Language.JAPANESE, type: TrialType.MISMATCH },
+      { lang: Language.JAPANESE, type: TrialType.UNRELATED },
+    ];
+
+    const results = categories.map(cat => {
+      const filtered = trials.filter(t => t.language === cat.lang && t.type === cat.type);
+      const count = filtered.length;
+      const correct = filtered.filter(t => t.isCorrect).length;
+      
+      const totalTime = filtered.reduce((acc, t) => acc + (t.endTime! - t.startTime), 0);
+      const avgTime = count > 0 ? (totalTime / count / 1000).toFixed(3) : '-';
+      const accuracy = count > 0 ? ((correct / count) * 100).toFixed(0) : '-';
+
+      return { ...cat, count, correct, avgTime, accuracy };
+    });
+
+    const jpMatch = results.find(r => r.lang === Language.JAPANESE && r.type === TrialType.MATCH);
+    const jpMismatch = results.find(r => r.lang === Language.JAPANESE && r.type === TrialType.MISMATCH);
+    
+    // Heuristic: If mismatch is >15% slower than match, they are likely reading
+    const isFluent = jpMismatch && jpMatch && jpMismatch.avgTime !== '-' && jpMatch.avgTime !== '-' && 
+                     parseFloat(jpMismatch.avgTime) > parseFloat(jpMatch.avgTime) * 1.15;
+
+    const shareText = `I just took the Japanese Fluency Test! My result: ${isFluent ? 'Fluent' : 'Non-fluent'}. Check your reaction time here: ${window.location.href}`;
+    const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
+
+    return (
+      <div className="min-h-screen py-24 px-6 max-w-5xl mx-auto bg-zinc-50">
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="bg-white rounded-[3rem] shadow-2xl shadow-zinc-200/50 border border-zinc-100 overflow-hidden"
+        >
+          <div className="p-12 border-b border-zinc-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
+            <div>
+              <h1 className="text-4xl font-black tracking-tight text-zinc-900 mb-2">Performance Report</h1>
+              <p className="text-zinc-500 font-medium">Detailed breakdown of cognitive interference patterns</p>
+            </div>
+            <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
+              <div className="text-right">
+                <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">Fluency Prediction</div>
+                <div className={`text-2xl font-black ${isFluent ? 'text-emerald-600' : 'text-zinc-400'}`}>
+                  {isFluent ? 'FLUENT IN JAPANESE' : 'NON-FLUENT / LEARNER'}
+                </div>
+              </div>
+              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isFluent ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
+                {isFluent ? <CheckCircle2 size={24} /> : <XCircle size={24} />}
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-zinc-50/50">
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Language</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Condition</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Accuracy</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Avg. Reaction</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-50">
+                {results.map((res, i) => (
+                  <tr key={i} className="group hover:bg-zinc-50/50 transition-colors">
+                    <td className="py-6 px-10">
+                      <span className="text-lg font-bold text-zinc-900">{res.lang}</span>
+                    </td>
+                    <td className="py-6 px-10">
+                      <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${
+                        res.type === TrialType.MATCH ? 'bg-emerald-50 text-emerald-700' :
+                        res.type === TrialType.MISMATCH ? 'bg-rose-50 text-rose-700' :
+                        'bg-zinc-100 text-zinc-600'
+                      }`}>
+                        {res.type}
+                      </span>
+                    </td>
+                    <td className="py-6 px-10">
+                      <div className="flex items-center gap-4">
+                        <div className="w-24 h-2 bg-zinc-100 rounded-full overflow-hidden">
+                          <motion.div 
+                            initial={{ width: 0 }}
+                            animate={{ width: `${res.accuracy}%` }}
+                            className="h-full bg-zinc-900" 
+                          />
+                        </div>
+                        <span className="font-mono text-sm font-bold">{res.accuracy}%</span>
+                      </div>
+                    </td>
+                    <td className="py-6 px-10">
+                      <span className="font-mono font-black text-xl text-zinc-900">{res.avgTime}<span className="text-zinc-300 text-xs ml-1">s</span></span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="p-12 bg-zinc-900 flex flex-col sm:flex-row gap-8 items-center justify-between">
+            <button 
+              onClick={() => setStep('intro')}
+              className="flex items-center gap-3 px-8 py-4 bg-white text-zinc-900 rounded-2xl text-sm font-black uppercase tracking-widest hover:bg-zinc-100 transition-all active:scale-95 shadow-xl shadow-white/5"
+            >
+              <RefreshCcw size={18} />
+              Restart Test
+            </button>
+            
+            <div className="flex items-center gap-6">
+              <span className="text-[10px] text-zinc-500 uppercase tracking-[0.3em] font-black">Share Result</span>
+              <div className="flex gap-3">
+                <a href={twitterUrl} target="_blank" rel="noopener noreferrer" className="w-12 h-12 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1"><Twitter size={20} /></a>
+                <a href="#" className="w-12 h-12 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1"><Linkedin size={20} /></a>
+                <a href="#" className="w-12 h-12 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1"><Share2 size={20} /></a>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="selection:bg-zinc-900 selection:text-white">
+      <AnimatePresence mode="wait">
+        {step === 'intro' && renderIntro()}
+        {step === 'test' && renderTest()}
+        {step === 'results' && renderResults()}
+      </AnimatePresence>
+    </div>
+  );
+}
