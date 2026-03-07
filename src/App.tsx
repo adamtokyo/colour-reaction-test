@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Helmet } from 'react-helmet-async';
+import { useTranslation, Trans } from 'react-i18next';
 import { Timer, CheckCircle2, XCircle, Share2, RefreshCcw } from 'lucide-react';
 import {
   TwitterShareButton,
@@ -129,6 +130,7 @@ async function decodeResults(encoded: string): Promise<Trial[]> {
 // --- Components ---
 
 export default function App() {
+  const { t, i18n } = useTranslation();
   const [step, setStep] = useState<'intro' | 'test' | 'results'>('intro');
   const [currentTrialIndex, setCurrentTrialIndex] = useState(0);
   const [trials, setTrials] = useState<Trial[]>([]);
@@ -306,33 +308,49 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [step, handleAnswer]);
 
-  // --- Render Helpers ---
-
   const renderIntro = () => (
     <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center max-w-2xl mx-auto">
       <motion.div 
-        initial={{ opacity: 0, scale: 0.9 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         className="bg-white p-12 rounded-[2.5rem] shadow-xl shadow-zinc-200/50 border border-zinc-200"
       >
         <div className="w-20 h-20 bg-zinc-900 rounded-3xl flex items-center justify-center mx-auto mb-10 shadow-lg shadow-zinc-900/20">
           <Timer className="text-white w-10 h-10" />
         </div>
-        <h1 className="text-5xl font-bold tracking-tight mb-6 text-zinc-900">Fluent?</h1>
+        <h1 className="text-5xl font-bold tracking-tight mb-6 text-zinc-900">{t('intro.title')}</h1>
         <p className="text-zinc-500 leading-relaxed mb-12 text-xl font-medium">
-          Quick! Pick the right color as fast as you can. It's harder than it looks! ⚡️
+          {t('intro.description')}
         </p>
         <div className="flex flex-col items-center gap-6">
           <button 
             onClick={startTest}
             className="px-10 py-5 bg-zinc-900 text-white rounded-2xl font-bold text-lg hover:bg-zinc-800 transition-all active:scale-95 flex items-center gap-4 group shadow-xl shadow-zinc-900/10"
           >
-            Press <span className="bg-white/20 px-3 py-1 rounded-lg text-sm font-mono">1</span> to start
+            <Trans i18nKey="intro.start">
+              Press <span className="bg-white/20 px-3 py-1 rounded-lg text-sm font-mono">1</span> to start
+            </Trans>
           </button>
           <div className="flex items-center gap-2 text-zinc-400 font-mono text-xs uppercase tracking-[0.2em]">
             <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Ready when you are
+            {t('intro.ready')}
           </div>
+        </div>
+
+        <div className="mt-12 flex items-center justify-center gap-4">
+          <button 
+            onClick={() => i18n.changeLanguage('en')}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${i18n.language.startsWith('en') ? 'bg-zinc-900 text-white' : 'text-zinc-400 hover:text-zinc-600'}`}
+          >
+            ENGLISH
+          </button>
+          <div className="w-1 h-1 rounded-full bg-zinc-200" />
+          <button 
+            onClick={() => i18n.changeLanguage('ja')}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${i18n.language.startsWith('ja') ? 'bg-zinc-900 text-white' : 'text-zinc-400 hover:text-zinc-600'}`}
+          >
+            日本語
+          </button>
         </div>
       </motion.div>
     </div>
@@ -347,11 +365,11 @@ export default function App() {
         {/* Header Stats */}
         <div className="absolute top-12 right-12 flex items-center gap-10 font-mono text-sm">
           <div className="flex flex-col items-end gap-1">
-            <span className="text-zinc-400 text-[10px] tracking-widest uppercase font-bold">Progress</span>
+            <span className="text-zinc-400 text-[10px] tracking-widest uppercase font-bold">{t('test.progress')}</span>
             <span className="text-zinc-900 font-black text-xl">{currentTrialIndex + 1}<span className="text-zinc-300">/18</span></span>
           </div>
           <div className="flex flex-col items-end gap-1">
-            <span className="text-zinc-400 text-[10px] tracking-widest uppercase font-bold">Live Timer</span>
+            <span className="text-zinc-400 text-[10px] tracking-widest uppercase font-bold">{t('test.timer')}</span>
             <span className="text-zinc-900 font-black text-xl w-24 text-right">{elapsedTime.toFixed(2)}s</span>
           </div>
         </div>
@@ -364,10 +382,11 @@ export default function App() {
           className="text-center max-w-4xl w-full"
         >
           <h2 className="text-3xl font-bold text-zinc-400 mb-16 tracking-tight">
-            Pick the color of the word:{' '}
-            <span className="text-zinc-900 underline decoration-zinc-200 underline-offset-8">
-              {trial.targetColor.name}
-            </span>
+            <Trans i18nKey="test.instruction" values={{ color: i18n.language.startsWith('ja') ? trial.targetColor.jpName : trial.targetColor.name }}>
+              Pick the color of the word: <span className="text-zinc-900 underline decoration-zinc-200 underline-offset-8">
+                {trial.targetColor.name}
+              </span>
+            </Trans>
           </h2>
 
           <div className="grid grid-cols-2 gap-12 max-w-3xl mx-auto">
@@ -385,7 +404,7 @@ export default function App() {
                 </div>
                 <div className="flex items-center gap-3 text-zinc-400 font-mono text-sm font-bold tracking-widest">
                   <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-xl shadow-lg shadow-zinc-900/20">{idx + 1}</span>
-                  SELECT
+                  {t('test.select')}
                 </div>
               </button>
             ))}
@@ -394,7 +413,7 @@ export default function App() {
 
         <div className="absolute bottom-16 flex items-center gap-4 text-zinc-300 text-[10px] uppercase tracking-[0.4em] font-black">
           <div className="h-px w-12 bg-zinc-200" />
-          The Stroop Challenge
+          {t('test.footer')}
           <div className="h-px w-12 bg-zinc-200" />
         </div>
       </div>
@@ -436,16 +455,22 @@ export default function App() {
     const isFluentEN = enMismatch && enMatch && enMismatch.avgTime !== '-' && enMatch.avgTime !== '-' && 
                      parseFloat(enMismatch.avgTime) > parseFloat(enMatch.avgTime) * 1.15;
 
-    const shareTitle = `Just took the Fluency Test! 🧠 Results - Japanese: ${isFluentJP ? 'Fluent' : 'Non-fluent'}, English: ${isFluentEN ? 'Fluent' : 'Non-fluent'}. Can you beat my speed?`;
+    const shareTitle = t('results.shareText', { 
+      jpStatus: isFluentJP ? t('results.fluent') : t('results.learner'), 
+      enStatus: isFluentEN ? t('results.fluent') : t('results.learner') 
+    });
     const finalShareUrl = shareUrl || window.location.href;
 
     const copyToClipboard = () => {
       navigator.clipboard.writeText(finalShareUrl);
-      alert('Link copied! Go share it! 🚀');
+      alert(t('results.copyAlert'));
     };
 
-    const pageTitle = isSharedView ? "Someone's Fluency Results" : "My Fluency Results";
-    const pageDesc = `Results - Japanese: ${isFluentJP ? 'Fluent' : 'Learner'}, English: ${isFluentEN ? 'Fluent' : 'Learner'}. Can you beat this speed?`;
+    const pageTitle = isSharedView ? t('results.someoneResults') : t('results.myResults');
+    const pageDesc = t('results.shareText', { 
+      jpStatus: isFluentJP ? t('results.fluent') : t('results.learner'), 
+      enStatus: isFluentEN ? t('results.fluent') : t('results.learner') 
+    });
 
     return (
       <div className="min-h-screen py-24 px-6 max-w-5xl mx-auto bg-zinc-50">
@@ -463,18 +488,18 @@ export default function App() {
           <div className="p-12 border-b border-zinc-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
             <div>
               <h1 className="text-4xl font-black tracking-tight text-zinc-900 mb-2">
-                {isSharedView ? "Someone's Results" : 'The Verdict'}
+                {isSharedView ? t('results.sharedTitle') : t('results.title')}
               </h1>
               <p className="text-zinc-500 font-medium">
-                {isSharedView ? 'Check out how they handled the challenge!' : "Let's see how fast your brain is! 🧠"}
+                {isSharedView ? t('results.sharedDescription') : t('results.description')}
               </p>
             </div>
             <div className="flex flex-col gap-4">
               <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
                 <div className="text-right">
-                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">Japanese</div>
+                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">{t('results.jpLabel')}</div>
                   <div className={`text-xl font-black ${isFluentJP ? 'text-emerald-600' : 'text-zinc-400'}`}>
-                    {isFluentJP ? 'FLUENT' : 'LEARNER'}
+                    {isFluentJP ? t('results.fluent') : t('results.learner')}
                   </div>
                 </div>
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isFluentJP ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
@@ -484,9 +509,9 @@ export default function App() {
 
               <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
                 <div className="text-right">
-                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">English</div>
+                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">{t('results.enLabel')}</div>
                   <div className={`text-xl font-black ${isFluentEN ? 'text-emerald-600' : 'text-zinc-400'}`}>
-                    {isFluentEN ? 'FLUENT' : 'LEARNER'}
+                    {isFluentEN ? t('results.fluent') : t('results.learner')}
                   </div>
                 </div>
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isFluentEN ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
@@ -500,17 +525,19 @@ export default function App() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-zinc-50/50">
-                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Language</th>
-                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Condition</th>
-                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Accuracy</th>
-                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Speed</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">{t('results.table.lang')}</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">{t('results.table.condition')}</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">{t('results.table.accuracy')}</th>
+                  <th className="py-6 px-10 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">{t('results.table.speed')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-50">
                 {results.map((res, i) => (
                   <tr key={i} className="group hover:bg-zinc-50/50 transition-colors">
                     <td className="py-6 px-10">
-                      <span className="text-lg font-bold text-zinc-900">{res.lang}</span>
+                      <span className="text-lg font-bold text-zinc-900">
+                        {res.lang === Language.ENGLISH ? t('results.enLabel') : t('results.jpLabel')}
+                      </span>
                     </td>
                     <td className="py-6 px-10">
                       <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${
@@ -518,7 +545,7 @@ export default function App() {
                         res.type === TrialType.MISMATCH ? 'bg-rose-50 text-rose-700' :
                         'bg-zinc-100 text-zinc-600'
                       }`}>
-                        {res.type}
+                        {res.type === TrialType.MATCH ? t('test.match') : res.type === TrialType.MISMATCH ? t('test.mismatch') : t('test.unrelated')}
                       </span>
                     </td>
                     <td className="py-6 px-10">
@@ -552,12 +579,12 @@ export default function App() {
               className="flex items-center gap-3 px-8 py-4 bg-white text-zinc-900 rounded-2xl text-sm font-black uppercase tracking-widest hover:bg-zinc-100 transition-all active:scale-95 shadow-xl shadow-white/5"
             >
               <RefreshCcw size={18} />
-              {isSharedView ? 'Take the Test Yourself' : 'Restart Test'}
+              {isSharedView ? t('results.takeTest') : t('results.restart')}
             </button>
             
             {!isSharedView && (
               <div className="flex items-center gap-6">
-                <span className="text-[10px] text-zinc-500 uppercase tracking-[0.3em] font-black">Flex your results</span>
+                <span className="text-[10px] text-zinc-500 uppercase tracking-[0.3em] font-black">{t('results.share')}</span>
                 <div className="flex gap-2">
                   <TwitterShareButton url={finalShareUrl} title={shareTitle}>
                     <div className="w-10 h-10 bg-white/10 text-white rounded-xl flex items-center justify-center hover:bg-white/20 transition-all hover:-translate-y-1">
@@ -598,10 +625,10 @@ export default function App() {
   return (
     <div className="selection:bg-zinc-900 selection:text-white">
       <Helmet>
-        <title>Fluent? | The Stroop Challenge</title>
-        <meta name="description" content="Test your brain's reaction time with the Stroop effect challenge! Are you truly fluent?" />
-        <meta property="og:title" content="Fluent? | The Stroop Challenge" />
-        <meta property="og:description" content="Test your brain's reaction time with the Stroop effect challenge! Are you truly fluent?" />
+        <title>{t('meta.title')}</title>
+        <meta name="description" content={t('meta.description')} />
+        <meta property="og:title" content={t('meta.title')} />
+        <meta property="og:description" content={t('meta.description')} />
         <meta property="og:type" content="website" />
         <meta property="og:image" content="https://picsum.photos/seed/stroop/1200/630" />
         <meta name="twitter:card" content="summary_large_image" />
