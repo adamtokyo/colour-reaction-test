@@ -79,7 +79,8 @@ export default function App() {
       let correctIndex: number;
 
       const c1 = COLORS[Math.floor(Math.random() * COLORS.length)];
-      const c2 = COLORS.find(c => c.name !== c1.name)!;
+      const remainingColors = COLORS.filter(c => c.name !== c1.name);
+      const c2 = remainingColors[Math.floor(Math.random() * remainingColors.length)];
 
       if (type === TrialType.MATCH) {
         targetColor = c1;
@@ -309,11 +310,17 @@ export default function App() {
     const jpMatch = results.find(r => r.lang === Language.JAPANESE && r.type === TrialType.MATCH);
     const jpMismatch = results.find(r => r.lang === Language.JAPANESE && r.type === TrialType.MISMATCH);
     
+    const enMatch = results.find(r => r.lang === Language.ENGLISH && r.type === TrialType.MATCH);
+    const enMismatch = results.find(r => r.lang === Language.ENGLISH && r.type === TrialType.MISMATCH);
+
     // Heuristic: If mismatch is >15% slower than match, they are likely reading
-    const isFluent = jpMismatch && jpMatch && jpMismatch.avgTime !== '-' && jpMatch.avgTime !== '-' && 
+    const isFluentJP = jpMismatch && jpMatch && jpMismatch.avgTime !== '-' && jpMatch.avgTime !== '-' && 
                      parseFloat(jpMismatch.avgTime) > parseFloat(jpMatch.avgTime) * 1.15;
 
-    const shareText = `I just took the Japanese Fluency Test! My result: ${isFluent ? 'Fluent' : 'Non-fluent'}. Check your reaction time here: ${window.location.href}`;
+    const isFluentEN = enMismatch && enMatch && enMismatch.avgTime !== '-' && enMatch.avgTime !== '-' && 
+                     parseFloat(enMismatch.avgTime) > parseFloat(enMatch.avgTime) * 1.15;
+
+    const shareText = `I just took the Fluency Test! Results - Japanese: ${isFluentJP ? 'Fluent' : 'Non-fluent'}, English: ${isFluentEN ? 'Fluent' : 'Non-fluent'}. Check yours: ${window.location.href}`;
     const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
 
     return (
@@ -328,15 +335,29 @@ export default function App() {
               <h1 className="text-4xl font-black tracking-tight text-zinc-900 mb-2">Performance Report</h1>
               <p className="text-zinc-500 font-medium">Detailed breakdown of cognitive interference patterns</p>
             </div>
-            <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
-              <div className="text-right">
-                <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">Fluency Prediction</div>
-                <div className={`text-2xl font-black ${isFluent ? 'text-emerald-600' : 'text-zinc-400'}`}>
-                  {isFluent ? 'FLUENT IN JAPANESE' : 'NON-FLUENT / LEARNER'}
+            <div className="flex flex-col gap-4">
+              <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
+                <div className="text-right">
+                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">Japanese Fluency</div>
+                  <div className={`text-xl font-black ${isFluentJP ? 'text-emerald-600' : 'text-zinc-400'}`}>
+                    {isFluentJP ? 'FLUENT' : 'NON-FLUENT'}
+                  </div>
+                </div>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isFluentJP ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
+                  {isFluentJP ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
                 </div>
               </div>
-              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${isFluent ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
-                {isFluent ? <CheckCircle2 size={24} /> : <XCircle size={24} />}
+
+              <div className="bg-zinc-50 p-6 rounded-[2rem] border border-zinc-100 flex items-center gap-6">
+                <div className="text-right">
+                  <div className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-black mb-1">English Fluency</div>
+                  <div className={`text-xl font-black ${isFluentEN ? 'text-emerald-600' : 'text-zinc-400'}`}>
+                    {isFluentEN ? 'FLUENT' : 'NON-FLUENT'}
+                  </div>
+                </div>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isFluentEN ? 'bg-emerald-100 text-emerald-600' : 'bg-zinc-200 text-zinc-400'}`}>
+                  {isFluentEN ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
+                </div>
               </div>
             </div>
           </div>
